@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 鹈鹕骑车动画 · 阳光栈道巡航</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",
+        "three/addons/environments/RoomEnvironment.js": "./vendor/RoomEnvironment.js",
+        "three/addons/geometries/RoundedBoxGeometry.js": "./vendor/RoundedBoxGeometry.js"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --panel-bg: rgba(252, 248, 240, 0.88);
+      --panel-border: rgba(28, 72, 82, 0.16);
+      --panel-shadow: 0 12px 32px rgba(15, 42, 56, 0.16);
+      --ink: #17343d;
+      --ink-muted: #52707a;
+      --accent: #1f8a90;
+      --accent-hover: #177277;
+      --coral: #df5a3d;
+      --gold: #d99b26;
+      --chip-bg: rgba(255, 255, 255, 0.78);
+      --chip-border: rgba(23, 52, 61, 0.14);
+    }
+
+    body[data-mood="night"] {
+      --panel-bg: rgba(14, 27, 48, 0.86);
+      --panel-border: rgba(164, 206, 255, 0.22);
+      --panel-shadow: 0 12px 34px rgba(0, 6, 18, 0.48);
+      --ink: #ecf4ff;
+      --ink-muted: #98b4d6;
+      --accent: #3fb8bf;
+      --accent-hover: #53cfd6;
+      --chip-bg: rgba(26, 46, 78, 0.78);
+      --chip-border: rgba(164, 206, 255, 0.18);
+    }
+
+    body[data-mood="sunset"] {
+      --panel-bg: rgba(255, 244, 232, 0.86);
+      --panel-border: rgba(128, 58, 36, 0.18);
+      --accent: #c9583a;
+      --accent-hover: #b2482c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+      background: #7ac7f5;
+      color: var(--ink);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+    }
+
+    #canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    /* 顶部轻量信息角标 */
+    .hud-top {
+      position: fixed;
+      top: 16px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .brand-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--panel-shadow);
+      border-radius: 16px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #24969b, #f4a438);
+      display: grid;
+      place-items: center;
+      font-size: 19px;
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.5);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .telemetry-pill {
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .pill-group {
+      display: flex;
+      gap: 4px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--panel-shadow);
+      border-radius: 999px;
+      padding: 4px;
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    button.chip {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: transform 0.14s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    button.chip:hover {
+      background: var(--chip-bg);
+      border-color: var(--chip-border);
+    }
+
+    button.chip:active {
+      transform: scale(0.95);
+    }
+
+    button.chip.action-btn {
+      background: var(--chip-bg);
+      border-color: var(--chip-border);
+    }
+
+    button.chip.action-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    button.chip.action-fish:hover {
+      background: #e66445;
+      color: #fff;
+      border-color: #e66445;
+    }
+
+    button.chip.active,
+    button.chip.action-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+      box-shadow: 0 3px 10px rgba(31, 138, 144, 0.30);
+    }
+
+    button.chip.action-btn.active:hover {
+      background: var(--accent-hover);
+      color: #ffffff;
+    }
+
+    button.chip.pulse {
+      animation: chipPulse 0.38s ease;
+    }
+
+    @keyframes chipPulse {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.09); }
+      100% { transform: scale(1); }
+    }
+
+    /* 底部紧凑单行控制坞（最大化释放 3D 视野与轮胎下方栈道留白） */
+    .dock-wrap {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      z-index: 10;
+      max-width: calc(100vw - 20px);
+    }
+
+    #control-dock {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--panel-shadow);
+      border-radius: 999px;
+      padding: 5px 10px;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.25s ease, transform 0.25s ease, background 0.35s ease;
+    }
+
+    @media (max-width: 1120px) {
+      #control-dock {
+        border-radius: 18px;
+        flex-wrap: wrap;
+        padding: 7px 12px;
+      }
+    }
+
+    #control-dock.collapsed {
+      display: none;
+    }
+
+    .dock-divider {
+      width: 1px;
+      height: 22px;
+      background: var(--panel-border);
+    }
+
+    .dock-section {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .speed-box {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 0 4px;
+    }
+
+    input[type="range"]#speed-slider {
+      width: 92px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .kbd {
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.65;
+      padding: 0 3px;
+      border-radius: 3px;
+      background: rgba(128, 128, 128, 0.14);
+    }
+
+    .hint-line {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 1px 4px rgba(0, 20, 35, 0.45);
+      pointer-events: none;
+      letter-spacing: 0.02em;
+    }
+
+    @media (max-width: 900px) {
+      .dock-divider { display: none; }
+      .kbd { display: none; }
+      .hud-top { top: 10px; left: 10px; right: 10px; }
+      .brand-card { padding: 8px 12px; }
+      .hint-line { display: none; }
+    }
+  </style>
+</head>
+<body data-mood="afternoon">
+  <div id="canvas-wrap"></div>
+
+  <!-- 顶部轻量化标题与氛围切换 -->
+  <header class="hud-top">
+    <div class="brand-card">
+      <div class="brand-icon" aria-hidden="true">🚲</div>
+      <div>
+        <div class="brand-title">鹈鹕海滨骑行 · 3D</div>
+        <div class="brand-sub">
+          <span class="telemetry-pill" id="speed-readout">11.8 km/h</span>
+          <span>·</span>
+          <span class="telemetry-pill" id="rpm-readout">31 RPM</span>
+          <span>· 阳光木栈道</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="pill-group" role="group" aria-label="时段氛围">
+        <button class="chip active" data-mood="afternoon">☀️ 午后</button>
+        <button class="chip" data-mood="sunset">🌅 落日</button>
+        <button class="chip" data-mood="night">🌙 夜骑</button>
+      </div>
+      <div class="pill-group" role="group" aria-label="装扮与音效">
+        <button class="chip active" id="btn-wardrobe">⚓ 船长装扮</button>
+        <button class="chip" id="btn-audio">🔇 音效关</button>
+        <button class="chip" id="btn-toggle-dock">✕ 收起</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 底部紧凑互动控制栏 -->
+  <div class="dock-wrap">
+    <div id="control-dock">
+      <div class="dock-section">
+        <button class="chip action-btn" id="btn-play">⏸ 暂停</button>
+        <label class="speed-box" for="speed-slider">
+          速度
+          <input id="speed-slider" type="range" min="0" max="2.5" step="0.05" value="1.0" />
+        </label>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-section" role="group" aria-label="互动特技">
+        <button class="chip action-btn action-fish" id="btn-fish">🐟 抛鱼接食 <span class="kbd">F</span></button>
+        <button class="chip action-btn" id="btn-bell">🔔 按铃 <span class="kbd">B</span></button>
+        <button class="chip action-btn" id="btn-flap">🪽 展翅 <span class="kbd">W</span></button>
+        <button class="chip action-btn" id="btn-wheelie">⚡ 翘头 <span class="kbd">J</span></button>
+      </div>
+
+      <div class="dock-divider"></div>
+
+      <div class="dock-section" role="group" aria-label="相机视角">
+        <button class="chip active" data-cam="hero">侧前 <span class="kbd">1</span></button>
+        <button class="chip" data-cam="side">正侧 <span class="kbd">2</span></button>
+        <button class="chip" data-cam="closeup">特写 <span class="kbd">3</span></button>
+        <button class="chip" data-cam="drivetrain">传动 <span class="kbd">4</span></button>
+        <button class="chip" data-cam="orbit">环绕 <span class="kbd">5</span></button>
+      </div>
+    </div>
+    <div class="hint-line">左键拖拽 360° 旋转 · 滚轮缩放 · 空格暂停 · F 抛鱼 · B 按铃 · W 展翅 · J 翘头</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
